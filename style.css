@@ -1,0 +1,294 @@
+/* =========================================
+   SECTION 1: Theme Variables (Light & Dark)
+   ========================================= */
+:root {
+  --bg-color: #f4f6f9;
+  --card-bg: #ffffff;
+  --text-color: #1e293b;
+  --border-empty: #cbd5e1;
+  --border-filled: #64748b;
+  --key-bg: #e2e8f0;
+  --key-hover: #cbd5e1;
+  --btn-bg: #334155;
+  --btn-text: #ffffff;
+  --play-again-bg: #16a34a;
+
+  /* Wordle status colors */
+  --correct: #22c55e;
+  --present: #eab308;
+  --absent: #64748b;
+}
+
+[data-theme="dark"] {
+  --bg-color: #0f172a;
+  --card-bg: #1e293b;
+  --text-color: #f8fafc;
+  --border-empty: #334155;
+  --border-filled: #94a3b8;
+  --key-bg: #334155;
+  --key-hover: #475569;
+  --btn-bg: #475569;
+  --btn-text: #f8fafc;
+  --play-again-bg: #22c55e;
+
+  --correct: #16a34a;
+  --present: #ca8a04;
+  --absent: #475569;
+}
+
+/* =========================================
+   SECTION 2: Global Reset & Layout
+   ========================================= */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: system-ui, -apple-system, sans-serif;
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 1rem 0;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.container {
+  background-color: var(--card-bg);
+  padding: 1.25rem;
+  border-radius: 16px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
+  width: min(95vw, 460px);
+  text-align: center;
+  transition: background-color 0.25s ease;
+}
+
+/* =========================================
+   SECTION 3: Header & Toast Notification
+   ========================================= */
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 0.75rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--border-empty);
+}
+
+.header h1 {
+  font-size: 1.5rem;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.header-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.icon-btn {
+  background-color: var(--key-bg);
+  color: var(--text-color);
+  border: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  font-size: 1.05rem;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.icon-btn:hover {
+  background-color: var(--key-hover);
+}
+
+.toast {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-10px);
+  background-color: var(--text-color);
+  color: var(--card-bg);
+  padding: 0.65rem 1.2rem;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 100;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* =========================================
+   SECTION 4: 6x5 Wordle Board & Tiles
+   ========================================= */
+.board {
+  display: grid;
+  grid-template-rows: repeat(6, 1fr);
+  gap: 6px;
+  width: min(100%, 300px);
+  margin: 0 auto 1.25rem;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.tile {
+  aspect-ratio: 1 / 1;
+  border: 2px solid var(--border-empty);
+  border-radius: 8px;
+  font-size: 1.6rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  user-select: none;
+  transition: border-color 0.15s ease;
+}
+
+.tile.filled {
+  border-color: var(--border-filled);
+  animation: pop 0.12s ease;
+}
+
+.tile.correct,
+.tile.present,
+.tile.absent {
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.tile.correct { background-color: var(--correct); }
+.tile.present { background-color: var(--present); }
+.tile.absent  { background-color: var(--absent); }
+
+/* =========================================
+   SECTION 5: On-Screen Keyboard
+   ========================================= */
+.keyboard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 1rem;
+}
+
+.key-row {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+
+.key {
+  flex: 1;
+  height: 44px;
+  border: none;
+  border-radius: 6px;
+  background-color: var(--key-bg);
+  color: var(--text-color);
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  user-select: none;
+  transition: background-color 0.2s ease, transform 0.08s ease;
+}
+
+.key:hover {
+  background-color: var(--key-hover);
+}
+
+.key:active {
+  transform: scale(0.94);
+}
+
+.key.wide {
+  flex: 1.6;
+  font-size: 0.78rem;
+}
+
+.key.correct { background-color: var(--correct); color: #ffffff; }
+.key.present { background-color: var(--present); color: #ffffff; }
+.key.absent  { background-color: var(--absent);  color: #ffffff; }
+
+/* =========================================
+   SECTION 6: Action Button & Footer
+   ========================================= */
+.action-btn {
+  width: 100%;
+  padding: 0.75rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  border: none;
+  border-radius: 10px;
+  background-color: var(--btn-bg);
+  color: var(--btn-text);
+  cursor: pointer;
+  transition: opacity 0.2s ease, background-color 0.2s ease;
+}
+
+.action-btn:hover {
+  opacity: 0.9;
+}
+
+.action-btn.play-again {
+  background-color: var(--play-again-bg);
+}
+
+.footer {
+  margin-top: 1rem;
+  font-size: 0.85rem;
+  color: var(--text-color);
+  opacity: 0.7;
+}
+
+/* =========================================
+   SECTION 7: Animations (Pop, Flip, Shake, Win)
+   ========================================= */
+@keyframes pop {
+  50% { transform: scale(1.1); }
+}
+
+.tile.flip {
+  animation: flip 0.5s ease forwards;
+}
+
+@keyframes flip {
+  0%   { transform: rotateX(0deg); }
+  50%  { transform: rotateX(90deg); }
+  100% { transform: rotateX(0deg); }
+}
+
+.row.shake {
+  animation: shake 0.4s ease;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
+}
+
+.tile.bounce {
+  animation: bounce 0.45s ease;
+}
+
+@keyframes bounce {
+  0%, 100% { transform: translateY(0); }
+  40%      { transform: translateY(-14px); }
+  65%      { transform: translateY(4px); }
+}
