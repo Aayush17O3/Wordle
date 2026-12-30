@@ -37,6 +37,8 @@ const themeToggleBtn = document.getElementById("theme-toggle");
 const soundToggleBtn = document.getElementById("sound-toggle");
 const rootElement = document.documentElement;
 
+const wordValidationCache = new Map(); // Stores already-checked words
+
 let targetWord = "";
 let currentRow = 0;
 let currentCol = 0;
@@ -47,6 +49,7 @@ let isAnimating = false;
 let isSoundOn = true;
 let toastTimer = null;
 let revealTimers = [];
+let gameId = 0; // Prevents old API checks from affecting a newly reset game
 
 /* =========================================
    SECTION 3: Theme & Sound Engine
@@ -60,7 +63,7 @@ function applyTheme(theme) {
 function toggleTheme(event) {
   const next = rootElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
   applyTheme(next);
-  event.currentTarget.blur(); // Prevents Enter key from re-clicking this button
+  event.currentTarget.blur();
 }
 
 applyTheme(localStorage.getItem("wordle-theme") || "light");
@@ -160,7 +163,45 @@ function showToast(message, duration = 1800) {
 }
 
 /* =========================================
-   SECTION 5: Input Handling & Word Evaluation
+   SECTION 5: Dictionary Validator (NEW)
+   ========================================= */
+async function checkEnglishWord(word) {
+  // 1. Always accept words in our built-in answer list immediately
+  if (WORDS.includes(word)) return "valid";
+
+  // 2. Return cached result if already checked earlier
+  if (wordValidationCache.has(word)) {
+    return wordValidationCache.get(word) ? "valid" : "invalid";
+  }
+
+  // 3. Verify against Free Dictionary API (with 4s timeout)
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 4000);
+
+  try {
+    const res = await fetch(
+      `https://api.dictionaryapi.dev/api/v2/entries/en/${word.toLowerCase()}`,
+      { signal: controller.signal }
+    );
+    clearTimeout(timeoutId);
+
+    if (res.ok) {
+      wordValidationCache.set(word, true);
+      return "valid";
+    }
+    if (res.status === 404) {
+      wordValidationCache.set(word, false);
+      return "invalid";
+    }
+    return "offline";
+  } catch {
+    clearTimeout(timeoutId);
+    return "offline";
+  }
+}
+
+/* =========================================
+   SECTION 6: Input Handling & Word Evaluation
    ========================================= */
 function handleInput(key) {
   if (isGameOver || isAnimating) return;
@@ -196,12 +237,10 @@ function deleteLetter() {
   playSound("delete");
 }
 
-// Two-pass algorithm handles duplicate letters accurately (like official Wordle)
 function evaluateGuess(guess, target) {
   const result = Array(COLS).fill("absent");
   const letterCounts = {};
 
-  // Pass 1: Mark exact matches (Green) and count unmatched target letters
   for (let i = 0; i < COLS; i++) {
     if (guess[i] === target[i]) {
       result[i] = "correct";
@@ -210,7 +249,6 @@ function evaluateGuess(guess, target) {
     }
   }
 
-  // Pass 2: Mark misplaced matches (Yellow) only if remaining count > 0
   for (let i = 0; i < COLS; i++) {
     if (result[i] === "correct") continue;
     const ch = guess[i];
@@ -223,7 +261,7 @@ function evaluateGuess(guess, target) {
   return result;
 }
 
-function submitGuess() {
+async function submitGuess() {
   if (currentCol < COLS) {
     shakeRow(currentRow);
     playSound("error");
@@ -232,10 +270,29 @@ function submitGuess() {
   }
 
   const guessWord = guesses[currentRow].join("");
-  const statuses = evaluateGuess(guessWord, targetWord);
   const rowToReveal = currentRow;
+  const activeGameId = gameId;
 
+  // Lock input while verifying the word
   isAnimating = true;
+  const validation = await checkEnglishWord(guessWord);
+
+  // Stop if player clicked "New Word" while waiting for the API
+  if (activeGameId !== gameId) return;
+
+  if (validation === "invalid") {
+    isAnimating = false;
+    shakeRow(rowToReveal);
+    playSound("error");
+    showToast("Not a valid English word");
+    return;
+  }
+
+  if (validation === "offline") {
+    showToast("Offline · Word check skipped", 1400);
+  }
+
+  const statuses = evaluateGuess(guessWord, targetWord);
 
   // Reveal tiles one by one with a 3D flip
   statuses.forEach((status, col) => {
@@ -246,7 +303,6 @@ function submitGuess() {
       playSound("flip");
     }, col * 240);
 
-    // Apply color halfway through the 500ms flip (when tile is edge-on)
     const t2 = setTimeout(() => {
       tile.classList.add(status);
     }, col * 240 + 250);
@@ -269,7 +325,7 @@ function submitGuess() {
     } else if (rowToReveal === ROWS - 1) {
       isGameOver = true;
       playSound("lose");
-      showToast(`Word was: ${targetWord}`, 0); // Stays visible until Play Again
+      showToast(`Word was: ${targetWord}`, 0);
       actionBtn.textContent = "Play Again";
       actionBtn.classList.add("play-again");
     } else {
@@ -287,7 +343,6 @@ function updateKeyboardColors(guessWord, statuses) {
     const newStatus = statuses[i];
     const currentStatus = keyStates[letter];
 
-    // Never downgrade a key (e.g., green stays green even if guessed yellow later)
     if (!currentStatus || COLOR_PRIORITY[newStatus] > COLOR_PRIORITY[currentStatus]) {
       keyStates[letter] = newStatus;
       const keyBtn = keyboardEl.querySelector(`[data-key="${letter}"]`);
@@ -302,7 +357,7 @@ function updateKeyboardColors(guessWord, statuses) {
 function shakeRow(rowIdx) {
   const rowEl = document.getElementById(`row-${rowIdx}`);
   rowEl.classList.remove("shake");
-  void rowEl.offsetWidth; // Restarts CSS animation cleanly
+  void rowEl.offsetWidth;
   rowEl.classList.add("shake");
 }
 
@@ -315,16 +370,15 @@ function celebrateWin(rowIdx) {
 }
 
 /* =========================================
-   SECTION 6: Start / Reset Game & Events
+   SECTION 7: Start / Reset Game & Events
    ========================================= */
 function startNewGame(event) {
   if (event) event.currentTarget.blur();
 
-  // Cancel any in-progress flip animations
+  gameId++;
   revealTimers.forEach(clearTimeout);
   revealTimers = [];
 
-  // Pick a new random word (avoiding repeating the exact same word twice)
   let nextWord = targetWord;
   while (nextWord === targetWord) {
     nextWord = WORDS[Math.floor(Math.random() * WORDS.length)];
@@ -346,7 +400,6 @@ function startNewGame(event) {
   buildKeyboard();
 }
 
-// Physical keyboard listener
 document.addEventListener("keydown", (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const key = event.key.toUpperCase();
@@ -359,5 +412,4 @@ actionBtn.addEventListener("click", startNewGame);
 themeToggleBtn.addEventListener("click", toggleTheme);
 soundToggleBtn.addEventListener("click", toggleSound);
 
-// Launch first game on load
 startNewGame();
